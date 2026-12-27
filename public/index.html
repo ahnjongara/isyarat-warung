@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IsyaratWarung — sign at the counter, be understood</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#f8fafc}
+main{max-width:860px;margin:auto;padding:32px 20px}
+h1{font-size:2.4rem;margin:.2em 0}.sub{color:#cbd5e1;font-size:1.1rem}
+.card{background:#1e293b;border-radius:16px;padding:20px;margin:18px 0}
+input{width:100%;padding:14px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;box-sizing:border-box}
+button{background:#f59e0b;color:#111;border:0;padding:14px 22px;border-radius:10px;font-weight:700;cursor:pointer;margin-top:12px}
+button.secondary{background:#334155;color:#fff}
+#result{font-size:1.6rem;line-height:1.4;min-height:2em}
+#indo{color:#fbbf24;font-size:1.25rem}
+.chips button{margin:6px 6px 0 0}
+small{color:#94a3b8}
+</style></head><body><main>
+<h1>🤟 IsyaratWarung</h1>
+<p class="sub">A Deaf customer signs in ASL. The counter sees the words — in English and Indonesian — and answers with one tap. Built for small shops, clinics and public counters in Indonesia.</p>
+
+<section class="card"><h2>1 · Customer signs</h2>
+<p>Paste a public link to a short ASL video clip. IRIS 5 reads it and returns the translation with timed phrases.</p>
+<input id="url" type="url" placeholder="https://…/signing.mp4" aria-label="ASL video URL">
+<button id="go">Translate my signing</button>
+<button class="secondary" id="sample">Try a sample ASL clip</button>
+<p id="status" role="status"></p>
+<div id="result" aria-live="polite"></div><div id="indo"></div>
+</section>
+
+<section class="card"><h2>2 · Counter replies with one tap</h2>
+<div class="chips" id="chips"></div>
+<p id="reply" style="font-size:1.4rem"></p>
+</section>
+
+<section class="card"><h2>Honest limits</h2>
+<small>Sign-Speak IRIS 5 recognizes ASL (American Sign Language), not BISINDO/SIBI yet. IsyaratWarung shows the English result plus an Indonesian phrasebook gloss for common counter phrases, and never hides uncertainty. Video is sent to the Sign-Speak API only when you press Translate.</small>
+</section>
+</main>
+<script>
+const gloss=[[/how much|price|cost/i,'Berapa harganya?'],[/water|drink/i,'Saya mau minum / air'],[/eat|food|hungry/i,'Saya mau makan'],[/help/i,'Tolong bantu saya'],[/thank/i,'Terima kasih'],[/where|bathroom|toilet/i,'Di mana toilet?'],[/wait/i,'Tunggu sebentar'],[/yes/i,'Ya'],[/no\b/i,'Tidak'],[/hello|hi\b/i,'Halo']];
+const replies=['Yes, we have it. / Ada, silakan.','Sorry, sold out. / Maaf, habis.','One moment please. / Tunggu sebentar ya.','Please write it down. / Tolong tuliskan ya.','Thank you! / Terima kasih!'];
+const chips=document.getElementById('chips');
+replies.forEach(r=>{const b=document.createElement('button');b.className='secondary';b.textContent=r;b.onclick=()=>{document.getElementById('reply').textContent=r;speechSynthesis?.speak(new SpeechSynthesisUtterance(r.split('/')[0]))};chips.appendChild(b)});
+const status=document.getElementById('status'),result=document.getElementById('result'),indo=document.getElementById('indo');
+function showText(t){result.textContent=t;const g=gloss.find(([re])=>re.test(t));indo.textContent=g?g[1]:''}
+function extract(d){return d?.text||d?.translation||d?.result?.text||d?.output?.text||(d?.segments||d?.result?.segments||[]).map(s=>s.text).join(' ')||''}
+async function poll(id){for(let i=0;i<60;i++){const r=await fetch('/api/job/'+encodeURIComponent(id));const d=await r.json();const t=extract(d);if(t){showText(t);status.textContent='Done.';return}status.textContent='IRIS 5 is reading the signing… '+(d.status||'');await new Promise(s=>setTimeout(s,3000))}status.textContent='Still processing — try again in a moment.'}
+document.getElementById('sample').onclick=()=>{document.getElementById('url').value='https://upload.wikimedia.org/wikipedia/commons/7/7a/ASL_Literature_-The_Tortoise_and_the_Hare.webm';document.getElementById('go').click()};
+document.getElementById('go').onclick=async()=>{const videoUrl=document.getElementById('url').value.trim();status.textContent='Sending to Sign-Speak IRIS 5…';result.textContent='';indo.textContent='';
+try{const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videoUrl})});const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);const t=extract(d);if(t){showText(t);status.textContent='Done.'}else if(d.id||d.job_id){await poll(d.id||d.job_id)}else{status.textContent='Job accepted: '+JSON.stringify(d).slice(0,200)}}catch(e){status.textContent='Error: '+e.message}};
+</script></body></html>
